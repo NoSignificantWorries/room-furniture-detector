@@ -4228,7 +4228,8 @@ artifacts = [
 export = [
     { name = "fire" },
     { name = "onnx" },
-    { name = "tensorrt" },
+    { name = "tensorrt-cu12" },
+    { name = "tensorrt-lean-cu12" },
 ]
 export-onnx = [
     { name = "onnx" },
@@ -4236,6 +4237,7 @@ export-onnx = [
 ]
 export-tensorrt = [
     { name = "tensorrt-cu12" },
+    { name = "tensorrt-lean-cu12" },
 ]
 serve = [
     { name = "cuda-bindings" },
@@ -4298,8 +4300,10 @@ requires-dist = [
     { name = "pillow", marker = "extra == 'web'", specifier = ">=13.0.0" },
     { name = "python-multipart", marker = "extra == 'serve'", specifier = ">=0.0.32" },
     { name = "python-multipart", marker = "extra == 'web'", specifier = ">=0.0.32" },
-    { name = "tensorrt", marker = "extra == 'export'", specifier = ">=11.4.0.106" },
+    { name = "tensorrt-cu12", marker = "extra == 'export'", specifier = ">=11.4,<12" },
     { name = "tensorrt-cu12", marker = "extra == 'export-tensorrt'", specifier = ">=11.4,<12" },
+    { name = "tensorrt-lean-cu12", marker = "extra == 'export'", specifier = ">=11.4,<12" },
+    { name = "tensorrt-lean-cu12", marker = "extra == 'export-tensorrt'", specifier = ">=11.4,<12" },
     { name = "tensorrt-lean-cu12", marker = "extra == 'serve'", specifier = ">=11.4,<12" },
     { name = "torch", marker = "extra == 'train'", specifier = ">=2.14.1", index = "https://download.pytorch.org/whl/cu126" },
     { name = "torchvision", marker = "extra == 'train'", specifier = ">=0.29.1", index = "https://download.pytorch.org/whl/cu126" },
@@ -4717,15 +4721,6 @@ wheels = [
 ]
 
 [[package]]
-name = "tensorrt"
-version = "11.4.0.106"
-source = { registry = "https://pypi.nvidia.com/" }
-dependencies = [
-    { name = "tensorrt-cu13" },
-]
-sdist = { url = "https://pypi.nvidia.com/tensorrt/tensorrt-11.4.0.106.tar.gz", hash = "sha256:5cba2c13470b578788ca4a344e53dc7a9fdfe7aba78673a8d4849e8af13b54f5" }
-
-[[package]]
 name = "tensorrt-cu12"
 version = "11.4.0.106"
 source = { registry = "https://pypi.nvidia.com/" }
@@ -4755,46 +4750,6 @@ source = { registry = "https://pypi.nvidia.com/" }
 wheels = [
     { url = "https://pypi.nvidia.com/tensorrt-cu12-libs/tensorrt_cu12_libs-11.4.0.106-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:e191c190d628c4f2ab6fc65cd4c315de58b422989bdc415d34a8e7a5ea0ca584" },
     { url = "https://pypi.nvidia.com/tensorrt-cu12-libs/tensorrt_cu12_libs-11.4.0.106-py3-none-win_amd64.whl", hash = "sha256:5f04cc7c430aca714bc167827200a9ba87ea7e3977e09a19d2763cdc7fd00e05" },
-]
-
-[[package]]
-name = "tensorrt-cu13"
-version = "11.4.0.106"
-source = { registry = "https://pypi.nvidia.com/" }
-dependencies = [
-    { name = "tensorrt-cu13-bindings" },
-    { name = "tensorrt-cu13-libs" },
-]
-sdist = { url = "https://pypi.nvidia.com/tensorrt-cu13/tensorrt_cu13-11.4.0.106.tar.gz", hash = "sha256:ae8489f9e0b9593eaa67ced3422864f5d5d597bbcb2caafb58f8afb293977271" }
-
-[[package]]
-name = "tensorrt-cu13-bindings"
-version = "11.4.0.106"
-source = { registry = "https://pypi.nvidia.com/" }
-wheels = [
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-bindings/tensorrt_cu13_bindings-11.4.0.106-cp312-none-manylinux_2_28_x86_64.whl", hash = "sha256:5fc7a6c412881f7212030893bd5531b1a0ff415c72c7678dfe4ead7a7765b38d" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-bindings/tensorrt_cu13_bindings-11.4.0.106-cp312-none-manylinux_2_35_aarch64.whl", hash = "sha256:b5e20f07857f1065ecc80cfb319acf62bd39755b512baa8e1932014edf1aab6c" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-bindings/tensorrt_cu13_bindings-11.4.0.106-cp312-none-win_amd64.whl", hash = "sha256:29f4a027db683f5b86824cc7df79d357a1b6f3b8401761ef6497c1ae81f21dc3" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-bindings/tensorrt_cu13_bindings-11.4.0.106-cp312-none-win_arm64.whl", hash = "sha256:33d4eb012c0e573dadf63e564dea25c357bb34bd2a6b0cad00e1b6baf82bef45" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-bindings/tensorrt_cu13_bindings-11.4.0.106-cp313-none-manylinux_2_28_x86_64.whl", hash = "sha256:bac9a362c9189b5f5dd0444213913846e4b46003237834958e890eff57d86ed5" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-bindings/tensorrt_cu13_bindings-11.4.0.106-cp313-none-manylinux_2_35_aarch64.whl", hash = "sha256:9b070517bbd1ae157a60a07fc6a9f5a055aecf7b160fa3ef679ad08beb440982" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-bindings/tensorrt_cu13_bindings-11.4.0.106-cp313-none-win_amd64.whl", hash = "sha256:9a6027837063208e5f9239640bd7b8f5fad525ab99323a6e8337f091538d6fad" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-bindings/tensorrt_cu13_bindings-11.4.0.106-cp313-none-win_arm64.whl", hash = "sha256:227126258fa459944e03d66fc8961d8f9973427066d3ebe5a1a172d7606c1461" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-bindings/tensorrt_cu13_bindings-11.4.0.106-cp314-none-manylinux_2_28_x86_64.whl", hash = "sha256:233f5f02af7940b7cf15a5b526fc16b203d93181473a58588937bf401ca1d293" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-bindings/tensorrt_cu13_bindings-11.4.0.106-cp314-none-manylinux_2_35_aarch64.whl", hash = "sha256:e6398a45a2b059f22efca25cb0f00d286fea9dceb44ddb1b5bce5c322b97e618" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-bindings/tensorrt_cu13_bindings-11.4.0.106-cp314-none-win_amd64.whl", hash = "sha256:b5e2f99fbb5e7279479317f08f42b98b2ecedc1eff8413c4be57bdb91b2b317f" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-bindings/tensorrt_cu13_bindings-11.4.0.106-cp314-none-win_arm64.whl", hash = "sha256:728d5de37872ebbd900d49035b2062b99bbc416c7064cd46ef8acdba629da6ab" },
-]
-
-[[package]]
-name = "tensorrt-cu13-libs"
-version = "11.4.0.106"
-source = { registry = "https://pypi.nvidia.com/" }
-wheels = [
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.4.0.106-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:c538a1d6203e2f5de0604ddadcf4e1df4099c645e0b58201754fb281f5d562de" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.4.0.106-py3-none-manylinux_2_35_aarch64.whl", hash = "sha256:1d521cda14e86b8785ccd85de9ce47de61db04837f802a677d497d95d4d2343c" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.4.0.106-py3-none-win_amd64.whl", hash = "sha256:4d6a6e8b644f7f24df686c13809de7935eb3878d2a48cda1c7342c31143d4c16" },
-    { url = "https://pypi.nvidia.com/tensorrt-cu13-libs/tensorrt_cu13_libs-11.4.0.106-py3-none-win_arm64.whl", hash = "sha256:a3231fed4887bed48c1da0c2f7a1b88ca39a5021e80870ab8b86ab99ce9b7391" },
 ]
 
 [[package]]

@@ -16,6 +16,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --extra serve --frozen --no-dev --no-install-project
 
 COPY models/furniture_detector.onnx /app/models/
+COPY models/furniture_detector.engine /app/models/
 COPY src/ /app/src/
 
 RUN uv sync --extra serve --frozen --no-dev

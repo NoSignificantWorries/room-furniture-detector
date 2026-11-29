@@ -41,7 +41,8 @@ web = [
 export = [
     "fire>=0.7.1",
     "onnx>=1.23.2",
-    "tensorrt>=11.4.0.106",
+    "tensorrt-cu12>=11.4,<12",
+    "tensorrt-lean-cu12>=11.4,<12",
 ]
 export-onnx = [
     "onnx>=1.23.2",
@@ -49,6 +50,7 @@ export-onnx = [
 ]
 export-tensorrt = [
     "tensorrt-cu12>=11.4,<12",
+    "tensorrt-lean-cu12>=11.4,<12",
 ]
 artifacts = [
     "gdown>=6.5.1",
