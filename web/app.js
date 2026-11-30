@@ -7,6 +7,8 @@
     showLabels: true,
   };
 
+  let galleryResizeObserver;
+
   let fileInput,
     confirmBtn,
     clearBtn,
@@ -46,8 +48,16 @@
       redrawAll();
     });
 
-    // перерисовка при ресайзе окна — иначе боксы "уедут"
-    window.addEventListener('resize', redrawAll);
+    // Следим за реальным размером области изображения, а не окна/карточки.
+    galleryResizeObserver = new ResizeObserver((entries) => {
+      entries.forEach((entry) => {
+        const card = entry.target.closest('.card');
+        if (!card) return;
+        const index = Number(card.dataset.index);
+        const item = state.files.find((it) => it.index === index);
+        if (item) drawBoxesForFile(item);
+      });
+    });
 
     updateControls();
   }
@@ -250,16 +260,26 @@
 
   function renderGallery() {
     galleryEl.innerHTML = '';
+
     state.files.forEach((it) => {
       const card = document.createElement('div');
       card.className = 'card';
       card.dataset.index = String(it.index);
 
+      // Изображение и canvas живут в одном контейнере и имеют одну геометрию.
+      const imageContainer = document.createElement('div');
+      imageContainer.className = 'image-container';
+
       const img = document.createElement('img');
       img.src = it.url;
       img.alt = it.file.name;
+      img.draggable = false;
 
       const canvas = document.createElement('canvas');
+      canvas.className = 'bbox-canvas';
+      canvas.setAttribute('aria-hidden', 'true');
+
+      imageContainer.append(img, canvas);
 
       const caption = document.createElement('div');
       caption.className = 'caption';
@@ -271,11 +291,12 @@
       istatus.textContent = statusLabel(it.status);
       caption.append(fname, istatus);
 
-      card.append(img, canvas, caption);
+      card.append(imageContainer, caption);
       galleryEl.appendChild(card);
 
+      if (galleryResizeObserver) galleryResizeObserver.observe(imageContainer);
       img.addEventListener('load', () => drawBoxesForFile(it));
-      if (img.complete) drawBoxesForFile(it);
+      if (img.complete && img.naturalWidth) drawBoxesForFile(it);
     });
 
     requestAnimationFrame(() => state.files.forEach(drawBoxesForFile));
@@ -291,47 +312,48 @@
     });
   }
 
-  // ============================================================
-  // ГЛАВНАЯ ФУНКЦИЯ ОТРИСОВКИ БОКСОВ
-  // Все боксы красные (#ef4444), подпись "class_name conf" (0.XX),
-  // текст белый на красной плашке. Позиция — сверху, если есть место,
-  // иначе внутри бокса у верхней границы. Учтён DPR (retina).
-  // ============================================================
+  // Рисуем bbox в координатах области изображения (CSS pixels).
+  // Размер backing store canvas отдельно учитывает DPR для чёткости.
   function drawBoxesForFile(item) {
     const card = galleryEl.querySelector(`.card[data-index="${item.index}"]`);
     if (!card) return;
 
     const img = card.querySelector('img');
-    const canvas = card.querySelector('canvas');
-    if (!img || !canvas || !img.complete || !img.naturalWidth) return;
+    const canvas = card.querySelector('.bbox-canvas');
+    const imageContainer = card.querySelector('.image-container');
+    if (!img || !canvas || !imageContainer || !img.complete || !img.naturalWidth) return;
 
-    const cssW = img.clientWidth;
-    const cssH = img.clientHeight;
+    const rect = imageContainer.getBoundingClientRect();
+    const cssW = rect.width;
+    const cssH = rect.height;
     if (!cssW || !cssH) return;
 
-    // Разрешение backing store под retina; CSS всё равно растянет до cssW×cssH
-    const dpr = window.devicePixelRatio || 1;
-    const bw = Math.round(cssW * dpr);
-    canvas.width = bw;
-    canvas.height = Math.round((bw * cssH) / cssW); // сохраняем пропорции
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const pixelW = Math.round(cssW * dpr);
+    const pixelH = Math.round(cssH * dpr);
+
+    // CSS-геометрия canvas всегда равна контейнеру; внутренний размер — для DPR.
+    if (canvas.width !== pixelW) canvas.width = pixelW;
+    if (canvas.height !== pixelH) canvas.height = pixelH;
+    canvas.style.width = `${cssW}px`;
+    canvas.style.height = `${cssH}px`;
 
     const ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); // дальше — в CSS-пикселях
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
     (item.boxes || []).forEach((box) => {
-      const xy = box.xyxy_norm || [];
-      if (xy.length !== 4) return;
+      const xy = box.xyxy_norm;
+      if (!Array.isArray(xy) || xy.length !== 4) return;
+      const values = xy.map(Number);
+      if (!values.every(Number.isFinite)) return;
 
-      // нормализуем: clamp [0..1] и перестановка x1<x2, y1<y2
-      const [a, b, c, d] = xy.map((v) => {
-        const n = Number(v);
-        return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
-      });
-      const x1 = Math.min(a, c),
-        y1 = Math.min(b, d);
-      const x2 = Math.max(a, c),
-        y2 = Math.max(b, d);
+      const [a, b, c, d] = values.map((v) => Math.max(0, Math.min(1, v)));
+      const x1 = Math.min(a, c);
+      const y1 = Math.min(b, d);
+      const x2 = Math.max(a, c);
+      const y2 = Math.max(b, d);
 
       const px = x1 * cssW;
       const py = y1 * cssH;
@@ -339,36 +361,31 @@
       const ph = (y2 - y1) * cssH;
       if (pw <= 0 || ph <= 0) return;
 
-      // 1. Красная рамка
       ctx.strokeStyle = '#ef4444';
       ctx.lineWidth = Math.max(2, Math.min(cssW, cssH) / 200);
       ctx.strokeRect(px, py, pw, ph);
 
-      // 2. Подпись: белый текст на красной плашке
-      if (state.showLabels) {
-        const className = String(box.class_name || 'object');
-        const conf = Math.max(0, Math.min(1, Number(box.conf) || 0));
-        const label = `${className} ${conf.toFixed(2)}`;
+      if (!state.showLabels) return;
 
-        const fontSize = Math.max(12, Math.min(22, cssW / 28));
-        ctx.font = `600 ${fontSize}px -apple-system, system-ui, sans-serif`;
-        ctx.textBaseline = 'top';
+      const className = String(box.class_name || 'object');
+      const confValue = Number(box.conf);
+      const conf = Number.isFinite(confValue) ? Math.max(0, Math.min(1, confValue)) : 0;
+      const label = `${className} ${conf.toFixed(2)}`;
+      const fontSize = Math.max(12, Math.min(22, cssW / 28));
+      ctx.font = `600 ${fontSize}px -apple-system, system-ui, sans-serif`;
+      ctx.textBaseline = 'top';
 
-        const padX = 6,
-          padY = 3;
-        const tw = ctx.measureText(label).width + padX * 2;
-        const th = fontSize + padY * 2;
+      const padX = 6;
+      const padY = 3;
+      const labelW = ctx.measureText(label).width + padX * 2;
+      const labelH = fontSize + padY * 2;
+      const labelX = Math.max(0, Math.min(px, cssW - labelW));
+      const labelY = py - labelH >= 0 ? py - labelH : Math.min(py, cssH - labelH);
 
-        // сверху если есть место, иначе внутри у верхней границы
-        let lx = Math.max(0, Math.min(px, cssW - tw));
-        let ly = py - th >= 0 ? py - th : py;
-
-        ctx.fillStyle = '#ef4444';
-        ctx.fillRect(lx, ly, tw, th);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(label, lx + padX, ly + padY);
-      }
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(labelX, labelY, labelW, labelH);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, labelX + padX, labelY + padY);
     });
   }
 
