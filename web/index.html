@@ -3,75 +3,56 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>RoomFurnitureDetector</title>
-    <link rel="stylesheet" href="style.css" />
+    <title>room-furniture-detector</title>
+    <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <header class="topbar">
-      <h1>Room Furniture Detector</h1>
-      <div class="status">
-        <span id="modeBadge" class="pill" hidden></span>
-        <span id="health" class="pill" data-state="disabled">
-          <span class="dot"></span><span id="healthText">Проверка отключена</span>
-        </span>
+    <header>
+      <div>
+        <h1>room-furniture-detector</h1>
       </div>
+      <div id="health" class="health muted">Проверка...</div>
     </header>
 
     <main>
-      <label id="dropzone" class="dropzone" for="fileInput">
-        <input id="fileInput" type="file" accept=".jpg,.jpeg,.png,.webp" multiple hidden />
-        <strong>Перетащите изображения сюда или нажмите для выбора</strong>
-        <span>JPG, PNG, WEBP — можно выбрать сразу весь альбом</span>
-      </label>
-      <p id="notice" class="notice" hidden></p>
+      <section class="panel">
+        <h2>1. Альбом</h2>
+        <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" multiple />
 
-      <section class="toolbar">
-        <span id="summary" class="summary">Нет изображений</span>
         <div class="actions">
-          <button id="clearBtn" type="button" class="btn">Очистить</button>
-          <button id="exportBtn" type="button" class="btn">Скачать JSON</button>
-          <button id="retryBtn" type="button" class="btn">Повторить неудачные</button>
-          <button id="cancelBtn" type="button" class="btn danger">Остановить</button>
-          <button id="startBtn" type="button" class="btn primary">Начать обработку</button>
+          <button id="confirmBtn" disabled>Подтвердить и отправить</button>
+          <button id="clearBtn" class="secondary" disabled>Очистить</button>
+
+          <label class="checkbox-label">
+            <input type="checkbox" id="showLabels" checked />
+            Показывать подписи классов
+          </label>
         </div>
+
+        <div id="overall" class="overall"></div>
+        <div class="progress overall-progress">
+          <div id="overallBar"></div>
+        </div>
+
+        <p id="configInfo" class="muted"></p>
       </section>
 
-      <section id="progress" class="progress" hidden>
-        <progress id="progressBar" value="0" max="1"></progress>
-        <span id="progressText"></span>
+      <section class="panel">
+        <h2>2. Батчи</h2>
+        <div id="batches" class="batches"></div>
       </section>
 
-      <section id="gallery" class="gallery"></section>
+      <section class="panel">
+        <h2>3. Альбом с боксами</h2>
+        <div id="gallery" class="gallery"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Журнал событий</h2>
+        <pre id="log" class="log"></pre>
+      </section>
     </main>
 
-    <dialog id="confirmDialog" class="dialog">
-      <form method="dialog">
-        <h2>Начать обработку?</h2>
-        <p id="confirmText"></p>
-        <div class="dialog-actions">
-          <button class="btn" value="cancel">Отмена</button>
-          <button class="btn primary" value="confirm">Отправить</button>
-        </div>
-      </form>
-    </dialog>
-
-    <dialog id="viewer" class="dialog viewer">
-      <header class="viewer-head">
-        <strong id="viewerTitle"></strong>
-        <span id="viewerCounter" class="muted"></span>
-        <label class="check">
-          <input id="showBoxes" type="checkbox" checked /> Показывать боксы
-        </label>
-        <button id="viewerClose" type="button" class="btn">Закрыть</button>
-      </header>
-      <div class="viewer-body">
-        <button id="prevBtn" type="button" class="nav" aria-label="Предыдущее">‹</button>
-        <div id="viewerStage" class="stage"></div>
-        <button id="nextBtn" type="button" class="nav" aria-label="Следующее">›</button>
-        <aside id="viewerInfo" class="info"></aside>
-      </div>
-    </dialog>
-
-    <script type="text/javascript" src="app.js"></script>
+    <script src="/app.js"></script>
   </body>
 </html>
