@@ -1,314 +1,311 @@
-# room-furniture-detector
+# Детектор мебели по фото для риелторов
 
-Automatic furniture detector that extracts bounding boxes with class labels from room photos and outputs them as JSON. Built for real-estate systems to automate furniture description.
+Автоматический детектор мебели и предметов интерьера на фотографиях помещений. Сервис выделяет объекты ограничивающими рамками, определяет их классы и возвращает результат в JSON. Это может использоваться для автоматизированного составления описаний помещений в риелторских системах и интеграции с другими сервисами.
 
-## Setup
+## Содержание
 
-### Web
+- [Задача](#задача)
+- [Данные](#данные)
+- [Формат результатов](#формат-результатов)
+- [Архитектура и технологии](#архитектура-и-технологии)
+- [Установка](#установка)
+- [Подготовка данных и обучение](#подготовка-данных-и-обучение)
+- [Подготовка модели к эксплуатации](#подготовка-модели-к-эксплуатации)
+- [Инференс и API](#инференс-и-api)
+- [Проверка API](#проверка-api)
+- [Метрики](#метрики)
+- [Ограничения](#ограничения)
+
+## Задача
+
+На вход сервис получает фотографии помещений. На выходе для каждого изображения формируется результат обработки: статус, размер исходного изображения и список обнаруженных объектов с классами, уверенностью и координатами bounding box.
+
+Система ориентирована на риелторские сценарии, где автоматическое обнаружение предметов интерьера может помочь формировать описание помещения. Для задачи важны точность классификации и локализации, но приоритет при оценке — полнота обнаружения (Recall): пропущенные объекты сложнее добавить вручную, чем удалить ошибочно обнаруженные.
+
+## Данные
+
+Для обучения используется датасет **HomeObjects-3K**:
+
+- 2 689 изображений (2 285 тренировочных и 404 валидационных);
+- размер архива около 390 МБ;
+- разметка bounding boxes в формате YOLO;
+- 12 классов: `bed`, `sofa`, `chair`, `table`, `lamp`, `tv`, `laptop`, `wardrobe`, `window`, `door`, `potted plant`, `photo frame`.
+
+Источник и описание датасета: [HomeObjects-3K](https://docs-paasvkc6c-ultralytics.vercel.app/datasets/detect/homeobjects-3k/).
+
+В исходном датасете предусмотрено разделение на обучение и валидацию. Для настройки гиперпараметров и ранней остановки тренировочная часть дополнительно разделяется на 85% и 15%.
+
+Датасет достаточно подготовлен для использования, однако реальные фотографии могут отличаться от изображений датасета условиями съёмки, освещением и видимостью объектов. Также учитывается возможный дисбаланс классов и размеров bounding boxes.
+
+## Формат результатов
+
+Для каждого изображения API возвращает:
+
+- `image_id` — идентификатор изображения;
+- `width`, `height` — размеры исходного изображения;
+- `boxes` — обнаруженные объекты;
+- `class_name` — текстовое название класса;
+- `conf` — уверенность модели;
+- `xyxy_norm` — нормализованные координаты рамки (`x1`, `y1`, `x2`, `y2`).
+
+Координаты `xyxy_norm` представлены в нормализованном формате относительно исходного изображения.
+
+## Архитектура и технологии
+
+Проект включает пайплайн подготовки данных, обучения, экспортирования модели и инференса.
+
+- **Python** — основной язык реализации.
+- **uv** — управление зависимостями и окружением.
+- **Hydra** — конфигурация параметров проекта, подготовки данных и обучения.
+- **DVC** — управление данными и источником датасета.
+- **MLflow** — запись параметров, метаданных и артефактов экспериментов.
+- **ONNX** — формат экспортированной модели.
+- **TensorRT** — вариант оптимизированного исполнения модели на совместимом GPU.
+- **FastAPI + Uvicorn** — REST API для инференса.
+- **ONNX Runtime** — исполнение ONNX-модели (для backend ONNX).
+
+## Установка
+
+### Требования
+
+- Python 3.12 или новее (согласно `pyproject.toml`);
+- [uv](https://docs.astral.sh/uv/);
+- Node.js и npm — если требуется запуск web-интерфейса;
+- CUDA/GPU — для сценариев TensorRT.
+
+### Python-окружение
+
+Из корня репозитория:
+
 ```bash
 uv sync --extra web
-
 source ./.venv/bin/activate
 
+# Для запуска web-интерфейса, если используется:
 cd web
 npm install
-
-# uv run pre-commit install
 ```
 
-### Service
+Для окружения сервиса:
+
 ```bash
 uv sync --extra serve
-
 source ./.venv/bin/activate
-
-# cd web
-# npm install
 ```
 
-## Train
+Для тренировочного окружения:
 
-### Prepare the dataset
+```bash
+uv sync --extra train
+source ./.venv/bin/activate
+```
 
-Download and prepare the dataset:
+Для установки дополнительных компонентов ориентируйтесь на extras и lock-файл проекта.
+
+## Подготовка данных и обучение
+
+### Загрузка данных
 
 ```bash
 uv run --locked --extra train room-detector download_data
 ```
 
-The dataset source and expected MD5 are stored in
-`data/homeobjects-3K.zip.dvc`. If the archive is missing, the downloader
-retrieves it from GitHub Releases using `dvc get-url` and verifies its MD5.
-An existing archive is reused.
+Источник датасета и контрольная сумма архива задаются в DVC-файле `data/homeobjects-3K.zip.dvc`. Если архив отсутствует, загрузчик получает его из GitHub Releases, проверяет MD5 и распаковывает данные. При наличии архива повторная загрузка не требуется.
 
-The downloader extracts `images/` and `labels/` and checks the required
-training and validation directories. Google Drive authorization and a DVC
-remote are not required for this workflow.
+Подготовка данных также выполняется автоматически перед запуском обучения.
 
-Dataset preparation is also called automatically before training.
+### Конфигурация
 
-### Configure training
+Параметры обучения задаются конфигурациями Hydra в `configs/`. Настройки приложения определяются в `src/room_furniture_detector/config.py`; значения могут переопределяться переменными окружения.
 
-Training uses Hydra configurations from `configs/`. Application settings
-are defined in `src/room_furniture_detector/config.py` and can be
-overridden using environment variables with the same names.
-
-Examples of configurable settings:
-
-- `PROJECT_ROOT`
-- `HYDRA_CONFIG_DIR`
-- `HYDRA_CONFIG_NAME`
-- `DATA_ROOT`
-- `DATA_ARCHIVE_PATH`
-- `DVC_TARGET`
-- `DVC_EXECUTABLE`
-- `TRAIN_OUTPUT_DIR`
-- `TRAIN_INITIAL_WEIGHTS`
-- `TRAIN_RUN_NAME`
-- `MLFLOW_TRACKING_URI`
-- `MLFLOW_EXPERIMENT_NAME`
-
-Hydra configurations reference application settings using the
-`${app:SETTING_NAME}` resolver.
-
-Print the resolved configuration without downloading data or starting
-training:
+Пример проверки итоговой конфигурации без загрузки данных и запуска тренировки:
 
 ```bash
 uv run --locked --extra train room-detector train --dry_run=True
 ```
 
-Hydra overrides can be supplied as a quoted string:
+Пример переопределения параметра:
 
 ```bash
 uv run --locked --extra train room-detector train --dry_run=True --overrides="training.epochs=1"
 ```
 
-### Start MLflow
+### MLflow
 
-The default tracking URI is `http://127.0.0.1:8080`.
+По умолчанию tracking URI: `http://127.0.0.1:8080`.
 
-Start a local tracking server in a separate terminal if one is not already
-running:
+Запустите сервер MLflow в отдельном терминале, если он ещё не запущен:
 
 ```bash
 uv run --locked --extra train mlflow server --host 127.0.0.1 --port 8080
 ```
 
-### Start training
+### Запуск обучения
 
 ```bash
 uv run --locked --extra train room-detector train
 ```
 
-Training prepares the dataset and split manifests, creates the dataset
-configuration, and starts the model training run. The integration records
-the resolved configuration, Git metadata, and split artifacts in MLflow.
+Команда подготавливает данные и split-manifest, формирует конфигурацию датасета и запускает обучение. В MLflow сохраняются конфигурация, Git-метаданные и артефакты разделения данных.
 
-## Production preparation
+## Подготовка модели к эксплуатации
 
-### Download model artifacts
+Артефакты модели не хранятся в Git. Их загрузка осуществляется отдельной командой с проверкой SHA-256.
 
-Model artifacts are stored outside Git. The downloader retrieves files
-from Google Drive and verifies their SHA-256 checksums.
+### Загрузка артефактов
 
-Download the artifact required for the selected backend:
+ONNX:
 
 ```bash
 uv run --locked --extra artifacts download-models --backend onnx
 ```
 
+TensorRT:
+
 ```bash
 uv run --locked --extra artifacts download-models --backend tensorrt
 ```
 
-Download PT weights for prediction or export:
+PyTorch:
 
 ```bash
 uv run --locked --extra artifacts download-models --backend pt
 ```
 
-Download all artifacts:
+Все доступные артефакты:
 
 ```bash
 uv run --locked --extra artifacts download-models --backend all
 ```
 
-Existing files are checked against the configured SHA-256 values.
-A checksum mismatch raises an error instead of silently replacing a file.
+### Экспорт в ONNX
 
-The TensorRT selection downloads both the engine and its metadata.
-The downloader checks the engine and source ONNX hashes recorded in the
-metadata.
-
-Paths, Google Drive file IDs, and expected checksums are configured in
-`config.py` and can be overridden through environment variables.
-
-### Export ONNX
-
-Export the PT model configured by `MODEL_PT_PATH`:
+Экспорт модели PT, заданной через `MODEL_PT_PATH`:
 
 ```bash
 uv run --locked --extra train --extra export-onnx export-onnx
 ```
 
-Relevant settings:
+Экспортируемая модель имеет статический размер входа и batch size 1, NMS не включён в граф. После экспорта проверяется граф ONNX и возможность загрузки через ONNX Runtime.
 
-- `MODEL_PT_PATH`
-- `MODEL_ONNX_PATH`
-- `EXPORT_IMGSZ`
-- `EXPORT_OPSET`
-- `EXPORT_DEVICE`
+### Экспорт в TensorRT
 
-The exporter creates a static model with batch size 1 and without
-embedded NMS. It validates the ONNX graph and checks that ONNX Runtime
-can load it.
-
-### Export TensorRT
-
-Build a TensorRT engine from the ONNX model configured by
-`MODEL_ONNX_PATH`:
+Экспорт выполняется на основе ONNX:
 
 ```bash
 uv run --locked --extra train --extra export-tensorrt export-tensorrt
 ```
 
-Relevant settings:
+Для сборки TensorRT engine требуется доступная CUDA GPU. Экспортёр проверяет десериализацию engine и сохраняет метаданные сборки, включая хэши моделей, версии TensorRT и CUDA, а также сведения о GPU.
 
-- `MODEL_ONNX_PATH`
-- `MODEL_TENSORRT_PATH`
-- `MODEL_TENSORRT_METADATA_PATH`
-- `TENSORRT_DEVICE`
-- `TENSORRT_WORKSPACE_GB`
+TensorRT engine зависит от среды и оборудования. При переносе на другую платформу или конфигурацию GPU может потребоваться пересборка из ONNX.
 
-The exporter requires an available CUDA GPU. It builds the engine,
-checks deserialization, and writes build metadata including model
-hashes, TensorRT version, CUDA version, and GPU information.
+Экспортёры не перезаписывают существующие файлы автоматически.
 
-TensorRT engines are environment-dependent. An engine built on one
-platform or GPU configuration must not be assumed compatible with a
-different deployment environment. Rebuild from ONNX when necessary.
-
-Both exporters refuse to overwrite existing output files. To create
-another export, configure a different destination or deliberately move
-the previous artifacts.
-
-### Run tests
+### Тесты
 
 ```bash
 uv run --locked --extra serve pytest -q
 ```
 
-Model weights and dataset archives must remain outside Git. The
-repository ignores `.pt`, `.onnx`, `.engine`, `.plan`, and dataset archive
-artifacts.
 
-## Infer
+### CLI: анализ данных, подготовка, оценка и одиночное предсказание
 
-### Start the ONNX service
+Дополнительные команды CLI реализованы через Fire:
 
-Download the ONNX model first if it is not already available.
+```bash
+# Анализ датасета (параметры data_dir и output_dir можно переопределять)
+uv run --locked --extra train room-detector analyze
 
-The default `MODEL_BACKEND` is `onnx`. The default ONNX backend uses CPU
-execution.
+# Подготовка split-данных с конфигурацией Hydra
+uv run --locked --extra train room-detector prepare_data
 
-Explicitly select the ONNX backend if another backend was previously
-selected in the current terminal.
+# Оценка модели; параметры можно переопределять, source_run_id задаёт MLflow run
+uv run --locked --extra train room-detector test
 
-PowerShell:
-
-```powershell
-$env:MODEL_BACKEND = "onnx"
+# Предсказание на одном изображении PyTorch-моделью
+uv run --locked --extra train room-detector predict --image="path/to/image.jpg"
 ```
 
-Bash:
+Команда `predict` принимает параметры `image`, `weights`, `output`, `conf`,
+`imgsz`, `device` и `save_image`. Результат сохраняется в JSON в формате
+одиночного предсказания; при `save_image=True` также сохраняется изображение
+с визуализацией. Этот CLI использует PyTorch/Ultralytics, отдельно от REST API,
+который использует ONNX или TensorRT backend.
+
+## Инференс и API
+
+API предоставляет следующие endpoints:
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| `GET` | `/health` | Проверка доступности сервиса |
+| `POST` | `/batches` | Отправка изображений на обработку |
+| `GET` | `/batches/{batch_id}` | Получение статуса и результатов пакета |
+
+### Запуск ONNX-сервиса
+
+Скачайте ONNX-артефакт, если он ещё не доступен.
 
 ```bash
 export MODEL_BACKEND=onnx
-```
-
-Start the service:
-
-```bash
 uv run --locked --extra serve uvicorn room_furniture_detector.api:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-### Start the TensorRT service
+ONNX backend по умолчанию использует CPU.
 
-Set `MODEL_BACKEND=tensorrt` before starting the service.
+### Запуск TensorRT-сервиса
 
-PowerShell:
-
-```powershell
-$env:MODEL_BACKEND = "tensorrt"
-```
-
-Bash:
+Перед запуском установите backend:
 
 ```bash
 export MODEL_BACKEND=tensorrt
 ```
 
-Then run:
+Запустите сервис:
 
 ```bash
 uv run --locked --extra serve --extra train --extra export-tensorrt uvicorn room_furniture_detector.api:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-The TensorRT backend requires a compatible engine and an available CUDA
-GPU.
+TensorRT backend требует совместимого engine и доступной CUDA GPU.
 
-Use one worker: batch records and the processing queue are stored in
-process memory. Results do not survive a service restart.
+> **Важно:** используйте один worker. Пакеты и очередь обработки хранятся в памяти процесса, поэтому данные не переживают перезапуск сервиса.
 
-The `triton` backend is currently a placeholder and raises
-`NotImplementedError`.
+Backend `triton` пока является заглушкой и вызывает `NotImplementedError`.
 
-### API
+### Swagger
 
-Interactive documentation:
+После запуска API интерактивная документация доступна по адресу:
 
-```text
-http://127.0.0.1:8000/docs
-```
+[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 
-Available endpoints:
+### Отправка пакета
 
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| GET | `/health` | Check service availability |
-| POST | `/batches` | Submit images for processing |
-| GET | `/batches/{batch_id}` | Retrieve batch status and results |
+`POST /batches` принимает `multipart/form-data`:
 
-`POST /batches` accepts multipart form data:
+- `files` — один или несколько файлов JPEG, PNG или WebP;
+- `batch_id` — необязательный UUID пакета. Если не передан, сервис генерирует ID.
 
-- `files`: one or more JPEG, PNG, or WebP images.
-- `batch_id`: optional UUID; generated by the service if omitted.
+HTTP-ответ (код 200) содержит `batch_id`, `image_ids` и `status: "accepted"`. `image_ids` сохраняют порядок переданных файлов.
 
-The response contains `batch_id`, `image_ids`, and `status: "accepted"`.
-Image IDs follow the order of the submitted files.
+### Получение результатов
 
-Poll `GET /batches/{batch_id}` until `ready` is `true`.
+Запрашивайте `GET /batches/{batch_id}` до тех пор, пока `ready` не станет `true`.
 
-Batch states:
+Состояния пакета:
 
-- `processing`: `ready=false`, `results=[]`.
-- `done`: `ready=true`, results are available.
-- `failed`: `ready=true`, `error` describes the failure.
+- `processing` — обработка продолжается (`ready=false`, `results=[]`);
+- `done` — обработка завершена, результаты доступны;
+- `failed` — обработка завершилась ошибкой, поле `error` содержит описание.
 
-Each image result contains:
+Результаты содержат размеры изображений и bbox с классом, confidence и нормализованными координатами. Обработка изображений внутри пакета выполняется последовательно; экспортированные модели используют tensor batch size 1.
 
-- `image_id`
-- `width` and `height`
-- `boxes`, with `cls`, `conf`, and normalized `xyxy_norm` coordinates
+Результаты хранятся ограниченное время согласно настройке `API_RESULT_TTL_SECONDS`. После истечения срока хранения и очистки пакет может стать недоступным (`404`).
 
-Images within an API batch are processed sequentially. The exported
-models use tensor batch size 1.
+### Ограничения сервиса
 
-Completed results are retained according to `API_RESULT_TTL_SECONDS`.
-After expiration and cleanup, requesting the batch returns `404`.
-
-Relevant service settings include:
+Размер пакета, размер отдельных файлов, общий объём пакета, очередь, число сохраняемых пакетов и срок хранения результатов управляются настройками сервиса. В частности, конфигурацией управляются:
 
 - `MODEL_BACKEND`
 - `MODEL_ONNX_PATH`
@@ -325,10 +322,9 @@ Relevant service settings include:
 - `API_MAX_STORED_BATCHES`
 - `API_RESULT_TTL_SECONDS`
 
-### Smoke test
+## Проверка API
 
-With the service running, execute this script using the project
-environment. It uses `httpx` from the development dependency group.
+Пример минимального smoke test на Python с использованием `httpx`:
 
 ```python
 import time
@@ -354,10 +350,8 @@ with httpx.Client(
     response = client.post("/batches", files=files)
     response.raise_for_status()
     accepted = response.json()
-    print(accepted)
 
     batch_id = accepted["batch_id"]
-
     for _ in range(120):
         response = client.get(f"/batches/{batch_id}")
         response.raise_for_status()
@@ -374,5 +368,42 @@ with httpx.Client(
         raise TimeoutError(f"Batch is not ready: {batch_id}")
 ```
 
-If Swagger UI does not display a file picker for the optional file-array
-field, use a multipart HTTP client such as the script above.
+## Метрики
+
+Целевые метрики проекта:
+
+| Метрика | Целевое значение |
+|---|---:|
+| mAP@50 | > 0.75 |
+| mAP@50–95 | > 0.55 |
+| Recall@50 | > 0.80 |
+| Precision@50 | > 0.70 |
+
+Recall является приоритетной метрикой, поскольку в сценарии формирования описаний помещений желательно обнаружить как можно больше предметов.
+
+## Ограничения
+
+- Качество на реальных фотографиях может отличаться от качества на датасете из-за освещения, ракурсов, частичного перекрытия и других условий.
+- Датасет может содержать дисбаланс классов и размеров объектов.
+- TensorRT engine зависит от аппаратной и программной среды и может потребовать пересборки при переносе.
+- В API очередь, пакетные записи и результаты хранятся в памяти процесса; они не сохраняются после перезапуска.
+- Backend Triton на текущий момент не реализован.
+
+
+### Ограничения загрузки и ошибки
+
+Параметры ограничений задаются переменными окружения. Значения по умолчанию
+в текущей реализации:
+
+- максимум 10 файлов в пакете (`API_MAX_FILES`);
+- максимум 20 MiB на файл (`API_MAX_UPLOAD_BYTES`);
+- максимум 50 MiB на пакет (`API_MAX_BATCH_BYTES`);
+- максимум 25 000 000 пикселей на изображение (`API_MAX_IMAGE_PIXELS`);
+- максимум 100 сохранённых пакетов (`API_MAX_STORED_BATCHES`);
+- размер очереди — 8 пакетов (`API_QUEUE_SIZE`);
+- срок хранения завершённых результатов — 3600 секунд (`API_RESULT_TTL_SECONDS`).
+
+При ошибке запроса API возвращает JSON с полем `detail`. Возможные HTTP-коды
+в текущей реализации: `400` (валидация загрузки), `409` (дублирующий UUID),
+`503` (worker/ёмкость сервиса недоступны), `404` (пакет не найден или удалён).
+Endpoint `/health` возвращает `503`, если worker остановлен.
