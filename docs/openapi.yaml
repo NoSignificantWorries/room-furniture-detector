@@ -1,0 +1,192 @@
+openapi: 3.1.0
+info:
+  title: Room Furniture Detector API
+  version: 1.0.0
+  description: REST API для пакетной детекции мебели и предметов интерьера на фотографиях.
+servers:
+  - url: http://127.0.0.1:8000
+tags:
+  - name: Сервис
+  - name: Детекция
+paths:
+  /health:
+    get:
+      tags: [Сервис]
+      operationId: getHealth
+      summary: Проверить доступность API и фонового обработчика
+      responses:
+        "200":
+          description: Сервис доступен
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+        "503":
+          description: Фоновый обработчик недоступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /batches:
+    post:
+      tags: [Детекция]
+      operationId: createBatch
+      summary: Отправить изображения на обработку
+      description: |
+        Принимает multipart/form-data с изображениями. batch_id необязателен:
+        если он не указан, сервис генерирует UUID. Пакет ставится в очередь,
+        а ответ возвращается до завершения инференса. Файлы обрабатываются
+        последовательно.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                  description: Изображения JPEG, PNG или WebP; поле должно содержать хотя бы один файл.
+                batch_id:
+                  type: string
+                  format: uuid
+                  description: Необязательный UUID пакета.
+      responses:
+        "200":
+          description: Пакет принят в очередь
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchAccepted"
+        "400":
+          description: Нет файлов, неверный UUID, недопустимый формат, пустой файл, превышен лимит или изображение не декодируется
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Такой batch_id уже существует
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Очередь или хранилище пакетов заполнены либо worker недоступен
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /batches/{batch_id}:
+    get:
+      tags: [Детекция]
+      operationId: getBatch
+      summary: Получить статус и результаты пакета
+      description: Запрашивать периодически до ready=true.
+      parameters:
+        - name: batch_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Статус пакета и результаты
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchStatus"
+        "404":
+          description: Пакет не найден или срок хранения истёк
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        detail:
+          type: string
+    BatchAccepted:
+      type: object
+      required: [batch_id, image_ids, status]
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+        image_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        status:
+          type: string
+          const: accepted
+    BatchStatus:
+      type: object
+      required: [batch_id, status, ready, results]
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [processing, done, failed]
+        ready:
+          type: boolean
+          description: false только во время processing.
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImageResult"
+        error:
+          type: string
+          nullable: true
+    ImageResult:
+      type: object
+      required: [image_id, boxes, width, height]
+      properties:
+        image_id:
+          type: string
+          format: uuid
+        boxes:
+          type: array
+          items:
+            $ref: "#/components/schemas/DetectionBox"
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
+    DetectionBox:
+      type: object
+      required: [class_name, conf, xyxy_norm]
+      properties:
+        class_name:
+          type: string
+        conf:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+        xyxy_norm:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: number
+            format: float
+            minimum: 0
+            maximum: 1
+          description: Нормализованные координаты x1, y1, x2, y2 относительно исходного изображения.
