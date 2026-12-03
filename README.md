@@ -106,20 +106,34 @@ uv sync --locked --extra train
 source ./.venv/bin/activate
 ```
 
+### Установка хуков прекоммита (для разработки)
+
+В начале инструменты из репозиториев python:
+
+```bash
+uv sync --dev
+```
+
+Для web установите `prettier` из `npm`:
+
+```bash
+cd web
+npm install
+```
+
+Установите и запустите `pre-commit`:
+
+```bash
+uv run pre-commit install
+uv run pre-commit run -a
+```
+
 ### Web-интерфейс (необязательно)
 
 Из корня репозитория:
 
 ```bash
 uv sync --locked --extra web
-```
-
-Затем в отдельном терминале:
-
-```bash
-cd web
-# npm установит prettier для pre-commit, если не используеься, можно не ставить
-npm install
 ```
 
 ## Подготовка данных и обучение
@@ -423,6 +437,8 @@ docker network rm furniture-net
 docker compose up -d --build
 ```
 
+Настройте параметры запуска в `.env` файле (как основу рекомендуется использовать `.env.examle`)
+
 ## Проверка API
 
 Пример минимального smoke test на Python с использованием `httpx`:
@@ -521,4 +537,3 @@ Recall остаётся приоритетной метрикой, поскол�
 
 При ошибке запроса API возвращает JSON с полем `detail`. Возможные HTTP-коды в текущей реализации: `400` (валидация загрузки), `409` (дублирующий UUID), `503` (worker/ёмкость сервиса недоступны), `404` (пакет не найден или удалён).
 Endpoint `/health` возвращает `503`, если worker остановлен.
-
